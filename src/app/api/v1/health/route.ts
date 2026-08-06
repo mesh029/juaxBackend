@@ -8,7 +8,12 @@ export async function GET(request: Request) {
     return jsonWithCors({ status: "ok", db: "connected", service: "juax-api" }, request);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    return jsonWithCors({ status: "error", message }, request, { status: 503 });
+    // Process is up — DB may be briefly unreachable. Clients treat non-ok as offline mode.
+    return jsonWithCors(
+      { status: "degraded", db: "unreachable", service: "juax-api", message },
+      request,
+      { status: 503 },
+    );
   }
 }
 

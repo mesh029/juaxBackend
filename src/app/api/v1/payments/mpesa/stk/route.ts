@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth/require-auth";
 import { handleRouteError } from "@/lib/api/route-helpers";
 import { jsonWithCors, optionsResponse } from "@/lib/cors";
 import { isPaymentDevMode } from "@/lib/payments/dev";
+import { newIntentId, savePaymentIntent } from "@/lib/payments/intents";
 
 const bodySchema = z.object({
   purpose: z.string().min(1).max(64),
@@ -13,13 +14,14 @@ const bodySchema = z.object({
 
 /**
  * M-Pesa STK push intent. Daraja secrets stay on the server.
- * Without MPESA_* env: returns 503 in production, or devMode stub in PAYMENT_DEV_MODE.
+ * Persists intent (AppSetting + memory) so status/webhook can resolve it.
  */
 export async function POST(request: Request) {
   try {
     const { user } = await requireAuth(request);
     const json = await request.json().catch(() => ({}));
     const body = bodySchema.parse(json);
+    const now = new Date().toISOString();
 
     const hasDaraja =
       !!process.env.MPESA_CONSUMER_KEY &&
@@ -29,7 +31,20 @@ export async function POST(request: Request) {
 
     if (!hasDaraja) {
       if (isPaymentDevMode()) {
-        const intentId = `dev_stk_${Date.now()}`;
+        const intentId = newIntentId("dev_stk");
+        await savePaymentIntent({
+          intentId,
+          checkoutRequestId: intentId,
+          userId: user.id,
+          purpose: body.purpose,
+          referenceId: body.referenceId,
+          amountKes: body.amountKes,
+          phone: body.phone,
+          status: "pending",
+          devMode: true,
+          createdAt: now,
+          updatedAt: now,
+        });
         return jsonWithCors(
           {
             ok: true,
@@ -56,8 +71,21 @@ export async function POST(request: Request) {
       );
     }
 
-    // PRODUCTION_TODO: call Daraja STK push with body.phone ?? user.phone
-    const intentId = `stk_${Date.now()}`;
+    // PRODUCTION_TODO: call Daraja Lipa Na M-Pesa Online with phone + amount
+    const intentId = newIntentId("stk");
+    await savePaymentIntent({
+      intentId,
+      checkoutRequestId: intentId,
+      userId: user.id,
+      purpose: body.purpose,
+      referenceId: body.referenceId,
+      amountKes: body.amountKes,
+      phone: body.phone,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    });
+
     return jsonWithCors(
       {
         ok: true,
