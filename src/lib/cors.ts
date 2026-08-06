@@ -21,7 +21,7 @@ export function withCors<T extends Response>(response: T, origin: string | null)
   headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   headers.set(
     "Access-Control-Allow-Headers",
-    "Content-Type, Authorization",
+    "Content-Type, Authorization, Idempotency-Key",
   );
   return new Response(response.body, {
     status: response.status,
